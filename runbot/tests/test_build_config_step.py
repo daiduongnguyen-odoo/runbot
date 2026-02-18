@@ -8,7 +8,7 @@ from odoo.tools import mute_logger
 from odoo.exceptions import UserError
 from odoo.addons.runbot.common import RunbotException
 from .common import RunbotCase
-from ..common import markdown_unescape
+from ..common import markdown_unescape, DEFAULT_MAX_FILE_SIZE
 
 
 class TestBuildConfigStepCommon(RunbotCase):
@@ -1253,6 +1253,7 @@ class TestMakeResult(RunbotCase):
             self.logs.append((level, message))
 
         self.start_patcher('log_patcher', 'odoo.addons.runbot.models.build.BuildResult._log', new=_log)
+        self.start_patcher('get_size', 'odoo.addons.runbot.models.build_config.os.path.getsize', return_value=100)
 
         self.build = self.Build.create({
             'params_id': self.base_params.id,
@@ -1474,3 +1475,10 @@ Initiating shutdown
         mock_make_odoo_results.side_effect = make_warn
         config_step._make_results(build)
         self.assertEqual(build.local_result, 'warn')
+
+    def test_make_result_large_file(self):
+        self.patchers['get_size'].return_value = DEFAULT_MAX_FILE_SIZE * 2
+        self.config_step._make_results(self.build)
+        self.assertEqual(str(self.build.job_end), '1970-01-01 02:00:00')
+        self.assertIn(('ERROR', 'Log file exceeds %s limit' % DEFAULT_MAX_FILE_SIZE), self.logs)
+        self.assertEqual(self.build.local_result, 'ko')

@@ -8,7 +8,7 @@ import re
 import shlex
 import time
 from unidiff import PatchSet
-from ..common import now, grep, time2str, rfind, s2human, os, RunbotException, ReProxy, markdown_escape
+from ..common import now, grep, time2str, rfind, s2human, os, RunbotException, ReProxy, markdown_escape, DEFAULT_MAX_FILE_SIZE
 from ..container import docker_get_gateway_ip, Command
 from odoo import models, fields, api, tools
 from odoo.exceptions import UserError, ValidationError
@@ -1297,6 +1297,10 @@ class ConfigStep(models.Model):
         log_path = build._path('logs', '%s.txt' % self.sanitized_name(build))
         if not os.path.isfile(log_path):
             build._log('_make_tests_results', "Log file not found at the end of test job", level="ERROR")
+            return 'ko'
+        max_log_file_size = self.env['ir.config_parameter'].sudo().get_param('runbot.runbot_max_log_size', DEFAULT_MAX_FILE_SIZE)
+        if os.path.getsize(log_path) > max_log_file_size:
+            build._log('_make_tests_results', f"Log file exceeds {max_log_file_size} limit", level="ERROR")
             return 'ko'
         return 'ok'
 
